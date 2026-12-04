@@ -42,8 +42,6 @@ const SEND_FROM_HOUR = 8;
 const SEND_UNTIL_HOUR = 21;
 /** Abertura que ficou pendente mais que isso (agente desligado, fora da janela...) não sai mais. */
 const OPENING_STALE_HOURS = 14;
-/** Horários "aleatórios" oferecidos enquanto não existe a agenda interna: início do par (h, h+1). */
-const SLOT_START_HOURS = [10, 11, 14, 15, 16, 17];
 /** Pausa entre uma bolha e a seguinte — o lead vê "digitando..." nesse tempo. */
 const BUBBLE_GAP_MS = 5000;
 /** Respostas do quiz que tiram o lead do Efraim (não é perfil pra reunião). */
@@ -58,24 +56,6 @@ export interface EfraimAiResult {
   reuniao: string | null;
   botDoLead: boolean;
   success: boolean;
-}
-
-/**
- * Reserva: próximo dia útil (seg–sex) com 2 horários seguidos sorteados. Só
- * roda quando a agenda interna (/agenda) ainda não tem nenhum dia cadastrado —
- * aí é melhor oferecer um horário plausível que não oferecer nenhum.
- */
-export function computeSlots(now: Date): Date[] {
-  const out: Date[] = [];
-  let day = addDays(now, 1);
-  for (let i = 0; i < 2; i++) {
-    while ([0, 6].includes(brt(day).weekday)) day = addDays(day, 1);
-    const start = SLOT_START_HOURS[Math.floor(Math.random() * SLOT_START_HOURS.length)];
-    const ymd = brt(day).ymd;
-    out.push(brtAt(ymd, start), brtAt(ymd, start + 1));
-    day = addDays(day, 1);
-  }
-  return out;
 }
 
 /** Primeiro nome pra saudação; mantém nomes compostos comuns ("Ana Paula", "Maria Clara"). */
@@ -146,6 +126,11 @@ function buildLeadContext(lead: EfraimLeadSnapshot, now: Date, greeting?: string
   }
   if (lead.meetingAt) {
     lines.push(`- Reunião JÁ AGENDADA pela própria pessoa: ${formatSlotHuman(new Date(lead.meetingAt), now)}. Na bolha 3 CONFIRME exatamente esse dia e horário (ela já agendou) — NÃO ofereça opções de horário.`);
+  } else if (!lead.agendaSummary) {
+    lines.push(
+      '- ⚠️ SEM HORÁRIO LIVRE NA AGENDA agora (isso vale mais que qualquer instrução ou horário citado antes na conversa): NÃO cite nenhum dia nem hora e não confirme horário nenhum.',
+      `- Pra marcar, só pergunte qual dia e turno são melhores pra ela${lead.openingSent ? '' : ' (na bolha 3)'}. Quando ela disser o dia, o turno ou a hora, responda que vai conferir a agenda e já retorna pra confirmar, com stage "humano".`,
+    );
   } else if (lead.efraimSlots?.length) {
     const offered = lead.efraimSlots.map((s) => new Date(s));
     const where = lead.openingSent ? '' : ' na bolha 3';
@@ -233,19 +218,19 @@ export class EfraimQuizService {
   // ─── Agenda interna ──────────────────────────────────────────────────────
 
   /**
-   * Os dois horários que o Efraim afirma na abertura. Vêm da agenda interna
-   * (/agenda); sem nenhum dia cadastrado lá, cai no sorteio antigo pra não
-   * deixar o lead sem proposta de horário.
+   * Os horários que o Efraim afirma na abertura. Vêm SÓ da agenda interna
+   * (/agenda). Sem horário livre volta vazio e ele não cita dia nem hora:
+   * nunca inventar horário (já ofereceu manhã com a agenda só à tarde).
    */
   private async offeredSlots(now: Date): Promise<string[]> {
     try {
       const slots = await this.agenda.openingSlots(now);
-      if (slots.length) return slots.map((d) => d.toISOString());
-      this.logger.warn('[Efraim] Agenda interna sem horário livre — usando horários sorteados');
+      if (!slots.length) this.logger.warn('[Efraim] Agenda interna sem horário livre — não vai citar dia nem hora');
+      return slots.map((d) => d.toISOString());
     } catch (err: any) {
-      this.logger.error(`[Efraim] Erro lendo a agenda: ${err.message} — usando horários sorteados`);
+      this.logger.error(`[Efraim] Erro lendo a agenda: ${err.message} — não vai citar dia nem hora`);
+      return [];
     }
-    return computeSlots(now).map((d) => d.toISOString());
   }
 
   private async agendaSummary(now: Date): Promise<string> {
@@ -468,7 +453,9 @@ export class EfraimQuizService {
       // IA fora do ar: texto fixo no mesmo estilo, a abertura não se perde.
       const third = lead.meetingAt
         ? `Você agendou nossa reunião pra ${formatSlotHuman(new Date(lead.meetingAt), now)}, já está na agenda aqui! 1h antes te envio o link da sala`
-        : `Quero deixar marcada nossa reunião de apresentação do método. Tenho ${formatDayShiftHuman(slots.map((s) => new Date(s)), now)}. Qual horário fica melhor pra você?`;
+        : slots.length
+          ? `Quero deixar marcada nossa reunião de apresentação do método. Tenho ${formatDayShiftHuman(slots.map((s) => new Date(s)), now)}. Qual horário fica melhor pra você?`
+          : 'Quero deixar marcada nossa reunião de apresentação do método. Qual dia e turno ficam melhores pra você?';
       reply = [greeting, 'Aqui é o Fagner da Convert Hair, vi que você respondeu nosso quiz pra vender mais cabelo com tráfego pago. É uma ótima oportunidade pra gente dobrar o seu faturamento', third].join('|||');
       this.logger.warn(`[Efraim] IA falhou na abertura de ${lead.phone} — usando texto fixo`);
     }
@@ -630,6 +617,13 @@ export class EfraimQuizService {
     if (ai.success && ai.reply) ai.reply = this.trimReply(ai.reply, history);
     if (!ai.success) return recordOnly('IA falhou');
     if (ai.botDoLead) return recordOnly('IA/atendente automático do lead');
+
+    // Sem horário livre ele não pode fechar reunião: passa pra equipe confirmar.
+    if (!snapshot.agendaSummary && ai.stage === 'agendado') {
+      this.logger.warn(`[Efraim] ${lead.phone}: tentou fechar horário sem vaga na agenda — passando pra equipe`);
+      ai.stage = 'humano';
+      ai.reply = 'Vou conferir minha agenda aqui e já te retorno pra confirmar';
+    }
 
     // Loop: mesma resposta 3x seguidas → pausa e avisa.
     const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\s]/g, '').replace(/\s+/g, ' ').trim();

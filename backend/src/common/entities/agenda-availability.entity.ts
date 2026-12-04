@@ -4,9 +4,9 @@ import { Entity, PrimaryGeneratedColumn, Column, UpdateDateColumn } from 'typeor
  * Disponibilidade recorrente da agenda interna (tela /agenda do CRM): uma
  * linha por dia da semana, com as horas cheias livres naquele dia.
  *
- * É a fonte dos horários que o Efraim oferece no WhatsApp — antes disso ele
- * sorteava horários (computeSlots). Horário já ocupado (leads.meeting_at) e
- * data bloqueada (AgendaBlock) são descontados em runtime, não aqui.
+ * É a única fonte dos horários que o Efraim oferece no WhatsApp. Horário já
+ * ocupado (leads.meeting_at) e data bloqueada (AgendaBlock) são descontados em
+ * runtime, não aqui.
  */
 @Entity('agenda_availability')
 export class AgendaAvailability {
