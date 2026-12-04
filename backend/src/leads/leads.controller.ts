@@ -1,8 +1,8 @@
 import { Controller, Get, Param, Query, Delete, Patch, Post, Body, Headers, UnauthorizedException, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LeadsService } from './leads.service';
-import { FacebookService } from '../facebook/facebook.service';
-import { QuizService } from '../quiz/quiz.service';
+import { FacebookService, PixelOverride } from '../facebook/facebook.service';
+import { QuizService, quizPixelOverride } from '../quiz/quiz.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { SettingsService, MEETING_NOTIFY_PHONES_KEY } from '../settings/settings.service';
 import { phoneWithoutDdi } from '../common/phone-display.util';
@@ -83,12 +83,11 @@ export class LeadsController {
   // pixel — não pro global — senão a campanha do quiz nunca vê a conversão de verdade.
   // findBySlug lança se o quiz foi desativado/removido depois; não pode derrubar a
   // conversão do lead por isso, então falha em silêncio (loga e segue sem override).
-  private async _resolveQuizPixelOverride(quizSlug?: string | null): Promise<{ pixelId?: string; accessToken?: string } | undefined> {
+  private async _resolveQuizPixelOverride(quizSlug?: string | null): Promise<PixelOverride | undefined> {
     if (!quizSlug) return undefined;
     try {
       const quiz = await this.quizService.findBySlug(quizSlug);
-      if (!quiz.fbPixelId && !quiz.fbAccessToken) return undefined;
-      return { pixelId: quiz.fbPixelId ?? undefined, accessToken: quiz.fbAccessToken ?? undefined };
+      return quizPixelOverride(quiz);
     } catch (err) {
       this.logger.warn(`Não foi possível resolver pixel do quiz "${quizSlug}" pra atribuir o Purchase: ${err.message}`);
       return undefined;

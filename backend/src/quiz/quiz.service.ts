@@ -11,7 +11,7 @@ import sharp from 'sharp';
 import { Quiz, QuizQuestion } from '../common/entities/quiz.entity';
 import { QuizSubmission } from '../common/entities/quiz-submission.entity';
 import { QuizProgress } from '../common/entities/quiz-progress.entity';
-import { FacebookService } from '../facebook/facebook.service';
+import { FacebookService, PixelOverride } from '../facebook/facebook.service';
 import { TrackingService } from '../tracking/tracking.service';
 import { Lead } from '../common/entities/lead.entity';
 import { efraimOpeningPatch } from '../sdr/efraim-quiz.prompt';
@@ -33,6 +33,18 @@ const ALLOWED_VIDEO_EXT = new Set(['mp4', 'mov', 'm4v', 'webm']);
 // Origem dos leads capturados pelo quiz (etapa de contato) — vira a tag/borda
 // do card no Kanban (KanbanLeads.jsx).
 export const QUIZ_LEAD_TAG = 'quiz_contato';
+/** Lead que veio de um quiz marcado como link orgânico (sem eventos pro Meta). */
+export const ORGANIC_LEAD_TAG = 'organico';
+
+/**
+ * Pra onde vão os eventos do Meta desse quiz: desligado (link orgânico),
+ * pixel/token próprios, ou undefined = pixel global do CRM.
+ */
+export function quizPixelOverride(quiz: Pick<Quiz, 'fbPixelId' | 'fbAccessToken' | 'metaEventsDisabled'>): PixelOverride | undefined {
+  if (quiz.metaEventsDisabled) return { disabled: true };
+  if (!quiz.fbPixelId && !quiz.fbAccessToken) return undefined;
+  return { pixelId: quiz.fbPixelId ?? undefined, accessToken: quiz.fbAccessToken ?? undefined };
+}
 
 // Assinaturas de tráfego automatizado no User-Agent — pego "Chrome-Lighthouse"
 // poluindo o funil (PageSpeed Insights audita a página em mobile+desktop ao
@@ -316,9 +328,7 @@ export class QuizService {
     if (!dto.eventName || !allowed.includes(dto.eventName) || !dto.eventId) return { ok: true };
     if (isBotUserAgent(dto.userAgent) || isMetaNetworkIp(dto.clientIp)) return { ok: true };
     const quiz = await this.findBySlug(slug);
-    const pixelOverride = quiz.fbPixelId || quiz.fbAccessToken
-      ? { pixelId: quiz.fbPixelId ?? undefined, accessToken: quiz.fbAccessToken ?? undefined }
-      : undefined;
+    const pixelOverride = quizPixelOverride(quiz);
     const contentName = dto.contentName ? String(dto.contentName).slice(0, 60) : undefined;
     this.facebookService
       .sendCustomEvent(
@@ -365,9 +375,7 @@ export class QuizService {
     // Só na 1ª chamada da sessão (equivalente a "abriu a página"), fire-and-forget.
     if (isNewSession) {
       const quizPublicBase = (this.config.get<string>('QUIZ_PUBLIC_BASE_URL') || 'https://convert-hair-page.vercel.app/q').replace(/\/$/, '');
-      const pixelOverride = quiz.fbPixelId || quiz.fbAccessToken
-        ? { pixelId: quiz.fbPixelId ?? undefined, accessToken: quiz.fbAccessToken ?? undefined }
-        : undefined;
+      const pixelOverride = quizPixelOverride(quiz);
       this.facebookService
         .sendCustomEvent(
           'PageView',
@@ -503,7 +511,7 @@ export class QuizService {
 
   async create(dto: Partial<Quiz>): Promise<Quiz> {
     this.validateQuestions(dto.questions);
-    this.validateAccessToken(dto.fbAccessToken);
+    if (!dto.metaEventsDisabled) this.validateAccessToken(dto.fbAccessToken);
     const quiz = this.repo.create({
       name: dto.name,
       slug: dto.slug,
@@ -513,6 +521,7 @@ export class QuizService {
       template: dto.template || null,
       fbPixelId: dto.fbPixelId || null,
       fbAccessToken: dto.fbAccessToken || null,
+      metaEventsDisabled: dto.metaEventsDisabled ?? false,
       welcomeMessageTemplate: dto.welcomeMessageTemplate || null,
       welcomeMessageVariants: dto.welcomeMessageVariants || null,
       titleVariants: dto.titleVariants || null,
@@ -529,8 +538,9 @@ export class QuizService {
 
   async update(id: string, dto: Partial<Quiz>): Promise<Quiz> {
     if (dto.questions) this.validateQuestions(dto.questions);
-    if ('fbAccessToken' in dto) this.validateAccessToken(dto.fbAccessToken);
-    await this.findById(id);
+    const current = await this.findById(id);
+    // Link orgânico não manda evento pro Meta, então não precisa de token.
+    if ('fbAccessToken' in dto && !(dto.metaEventsDisabled ?? current.metaEventsDisabled)) this.validateAccessToken(dto.fbAccessToken);
     await this.repo.update(id, dto);
     return this.findById(id);
   }
@@ -678,9 +688,7 @@ export class QuizService {
     // por clickId: se a pessoa voltar e reenviar, o Meta deduplica.
     if (quiz.questions.length > 0) {
       const quizPublicBase = (this.config.get<string>('QUIZ_PUBLIC_BASE_URL') || 'https://convert-hair-page.vercel.app/q').replace(/\/$/, '');
-      const pixelOverride = quiz.fbPixelId || quiz.fbAccessToken
-        ? { pixelId: quiz.fbPixelId ?? undefined, accessToken: quiz.fbAccessToken ?? undefined }
-        : undefined;
+      const pixelOverride = quizPixelOverride(quiz);
       this.facebookService
         .sendCustomEvent(
           'Lead',
@@ -724,7 +732,7 @@ export class QuizService {
     try {
       const existing = await this.leadsRepo.findOne({ where: { phone } });
       const notes = `[Quiz ${quiz.name}${dto.variant ? ` · título ${dto.variant}` : ''}]\n${parsed.answeredResponses.map((a) => `${a.question}: ${a.answer}`).join('\n')}`;
-      const tags = Array.from(new Set([...(existing?.tags || []), QUIZ_LEAD_TAG]));
+      const tags = Array.from(new Set([...(existing?.tags || []), QUIZ_LEAD_TAG, ...(quiz.metaEventsDisabled ? [ORGANIC_LEAD_TAG] : [])]));
       const mqlEvents = Array.from(parsed.mqlEvents);
       let saved: Lead;
       if (existing) {
@@ -842,9 +850,7 @@ export class QuizService {
 
     // Pixel/token próprios da campanha, se configurados — cai pro par global
     // (FB_PIXEL_ID/FB_ACCESS_TOKEN) dentro do FacebookService quando ausentes.
-    const pixelOverride = quiz.fbPixelId || quiz.fbAccessToken
-      ? { pixelId: quiz.fbPixelId ?? undefined, accessToken: quiz.fbAccessToken ?? undefined }
-      : undefined;
+    const pixelOverride = quizPixelOverride(quiz);
 
     // Evento amplo — todo mundo que termina o quiz, independente de qualificar.
     // Necessário pro Meta ter volume suficiente pra otimizar (um evento MQL

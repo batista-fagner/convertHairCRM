@@ -245,6 +245,12 @@ export class Quiz {
   @Column({ name: 'fb_access_token', type: 'varchar', nullable: true })
   fbAccessToken?: string | null;
 
+  // Link orgânico (bio/stories do Instagram): não manda NENHUM evento pro Meta
+  // (nem o pixel padrão do CRM) e marca os leads com a tag "organico".
+  // Pixel vazio NÃO desliga nada — sem pixel próprio cai no pixel global.
+  @Column({ name: 'meta_events_disabled', type: 'boolean', default: false })
+  metaEventsDisabled: boolean;
+
   // Visual da página pública: null/'classic' = layout original (fundo preto,
   // apresentação + perguntas + tela final); 'clean' = fundo branco, cabeçalho
   // fixo com passos numerados, etapas de contato com campos e redirect direto

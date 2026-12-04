@@ -4,6 +4,9 @@ import axios from 'axios';
 import { createHash } from 'crypto';
 import { Lead } from '../common/entities/lead.entity';
 
+/** Pixel/token próprios de uma campanha; `disabled` = não manda o evento (link orgânico). */
+export type PixelOverride = { pixelId?: string; accessToken?: string; disabled?: boolean };
+
 @Injectable()
 export class FacebookService {
   private readonly logger = new Logger(FacebookService.name);
@@ -100,8 +103,13 @@ export class FacebookService {
     userData: Record<string, string>,
     customData?: Record<string, any>,
     eventSourceUrl?: string,
-    opts?: { ctwa?: boolean; eventId?: string; pixelId?: string; accessToken?: string },
+    opts?: { ctwa?: boolean; eventId?: string; pixelId?: string; accessToken?: string; disabled?: boolean },
   ): Promise<void> {
+    // Quiz marcado como link orgânico: nada vai pro Meta.
+    if (opts?.disabled) {
+      this.logger.log(`Evento "${eventName}" não enviado — link orgânico (eventos do Meta desligados)`);
+      return;
+    }
     // Override por chamada (ex: quiz com pixel próprio de campanha) — cai pro
     // par global (FB_PIXEL_ID/FB_ACCESS_TOKEN) se não for passado.
     const pixelId = opts?.pixelId || this.config.get('FB_PIXEL_ID');
@@ -313,7 +321,7 @@ export class FacebookService {
   async sendLeadEvent(
     lead: Lead,
     extra?: { fbp?: string; fbc?: string; userAgent?: string; clientIp?: string },
-    pixelOverride?: { pixelId?: string; accessToken?: string },
+    pixelOverride?: PixelOverride,
   ): Promise<void> {
     const userData = this.buildUserData(lead);
     if (extra?.fbp) userData['fbp'] = extra.fbp;
@@ -330,6 +338,7 @@ export class FacebookService {
       eventId: `lead-${lead.id}`,
       pixelId: pixelOverride?.pixelId,
       accessToken: pixelOverride?.accessToken,
+      disabled: pixelOverride?.disabled,
     });
   }
 
@@ -341,7 +350,7 @@ export class FacebookService {
   async sendPurchaseEvent(
     lead: Lead,
     value: number,
-    pixelOverride?: { pixelId?: string; accessToken?: string },
+    pixelOverride?: PixelOverride,
   ): Promise<void> {
     const userData = this.buildUserData(lead);
     // Discriminador "purchase-" (não "mql-") pra não colidir com o Purchase
@@ -352,6 +361,7 @@ export class FacebookService {
       eventId: `purchase-${lead.id}`,
       pixelId: pixelOverride?.pixelId,
       accessToken: pixelOverride?.accessToken,
+      disabled: pixelOverride?.disabled,
     });
   }
 
@@ -366,7 +376,7 @@ export class FacebookService {
     value: number,
     eventId: string,
     eventSourceUrl?: string,
-    pixelOverride?: { pixelId?: string; accessToken?: string },
+    pixelOverride?: PixelOverride,
   ): Promise<void> {
     await this.sendExternalEvent('Purchase', contact, { value, currency: 'BRL' }, eventId, eventSourceUrl, pixelOverride);
   }
@@ -382,13 +392,14 @@ export class FacebookService {
     customData: Record<string, any> | undefined,
     eventId: string,
     eventSourceUrl?: string,
-    pixelOverride?: { pixelId?: string; accessToken?: string },
+    pixelOverride?: PixelOverride,
   ): Promise<void> {
     const userData = this.buildUserDataFromContact(contact);
     await this.sendEvent(eventName, userData, customData, eventSourceUrl, {
       eventId,
       pixelId: pixelOverride?.pixelId,
       accessToken: pixelOverride?.accessToken,
+      disabled: pixelOverride?.disabled,
     });
   }
 
@@ -428,7 +439,7 @@ export class FacebookService {
     eventId?: string,
     // pixel/token próprios de campanha (ex: quiz com pixel dedicado) — cai pro
     // par global se não passado (ver sendEvent).
-    pixelOverride?: { pixelId?: string; accessToken?: string },
+    pixelOverride?: PixelOverride,
     customData?: Record<string, any>,
   ): Promise<void> {
     const userData: Record<string, string> = this.buildContactMatch(data);

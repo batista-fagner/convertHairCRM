@@ -4,9 +4,9 @@ import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
 import { LeadsService } from '../leads/leads.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
-import { FacebookService } from '../facebook/facebook.service';
+import { FacebookService, PixelOverride } from '../facebook/facebook.service';
 import { TrackingService } from '../tracking/tracking.service';
-import { QuizService } from '../quiz/quiz.service';
+import { QuizService, quizPixelOverride } from '../quiz/quiz.service';
 import { Lead } from '../common/entities/lead.entity';
 
 const JOIN_TAG = 'entrou_no_grupo';
@@ -296,12 +296,11 @@ export class SdrGroupJoinService implements OnModuleInit {
   // FacebookModule e QuizModule. findBySlug lança se o quiz foi desativado
   // depois; não pode derrubar o disparo do Lead por isso, então falha em
   // silêncio (loga e segue sem override, cai pro pixel global).
-  private async _resolveQuizPixelOverride(quizSlug?: string | null): Promise<{ pixelId?: string; accessToken?: string } | undefined> {
+  private async _resolveQuizPixelOverride(quizSlug?: string | null): Promise<PixelOverride | undefined> {
     if (!quizSlug) return undefined;
     try {
       const quiz = await this.quizService.findBySlug(quizSlug);
-      if (!quiz.fbPixelId && !quiz.fbAccessToken) return undefined;
-      return { pixelId: quiz.fbPixelId ?? undefined, accessToken: quiz.fbAccessToken ?? undefined };
+      return quizPixelOverride(quiz);
     } catch (err: any) {
       this.logger.warn(`Não foi possível resolver pixel do quiz "${quizSlug}" pra atribuir o Lead: ${err.message}`);
       return undefined;

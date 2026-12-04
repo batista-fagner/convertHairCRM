@@ -47,6 +47,7 @@ function emptyQuiz() {
     checkoutUrl: '',
     fbPixelId: '',
     fbAccessToken: '',
+    metaEventsDisabled: false,
     welcomeMessageTemplate: '',
     welcomeMessageVariants: [],
     titleVariants: [],
@@ -1156,6 +1157,21 @@ function QuizBuilder({ quiz, onChange, onSave, saving }) {
             no botão de compra. Vazio = quiz normal, sem oferta.
           </p>
         </div>
+        <label className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={!!quiz.metaEventsDisabled}
+            onChange={e => set('metaEventsDisabled', e.target.checked)}
+            className="mt-1 accent-emerald-600"
+          />
+          <span>
+            <span className="text-sm font-medium text-emerald-900">Link orgânico: não enviar nenhum evento para o Meta</span>
+            <span className="block text-sm text-emerald-800/80">
+              Para o link da bio/stories. Nada vai para o pixel (nem o padrão do CRM) e os leads ganham a tag 🌱 Orgânico no Kanban.
+            </span>
+          </span>
+        </label>
+        {!quiz.metaEventsDisabled && (<>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-sm text-slate-500">Meta Pixel ID (opcional)</label>
@@ -1187,6 +1203,7 @@ function QuizBuilder({ quiz, onChange, onSave, saving }) {
             Esse quiz vai mandar os eventos (QuizCompleto, MQL-*) pro pixel/token acima, em vez do pixel padrão do CRM.
           </p>
         )}
+        </>)}
         <div>
           <label className="text-sm text-slate-500">Mensagem de boas-vindas individual (WhatsApp, ao entrar no grupo)</label>
           <p className="text-sm text-slate-400 mt-0.5 mb-1">Mensagem padrão — usada quando nenhuma regra condicional abaixo bater com a resposta do lead.</p>
@@ -2416,7 +2433,7 @@ function QuizBuilder({ quiz, onChange, onSave, saving }) {
         )}
         <button
           onClick={onSave}
-          disabled={saving || !quiz.name || !quiz.slug || !quiz.fbAccessToken?.trim()}
+          disabled={saving || !quiz.name || !quiz.slug || (!quiz.metaEventsDisabled && !quiz.fbAccessToken?.trim())}
           className="flex items-center gap-1.5 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-base font-medium px-4 py-2 rounded-lg transition"
         >
           {saving ? <><Loader2 className="w-4 h-4 animate-spin" /> Salvando...</> : <><Save className="w-4 h-4" /> Salvar</>}

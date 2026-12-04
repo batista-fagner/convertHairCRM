@@ -277,6 +277,14 @@ function CardContent({ lead, overlay = false }) {
             <ListChecks className="w-3 h-3 shrink-0" /> Quiz
           </span>
         )}
+        {lead.tags?.includes('organico') && (
+          <span
+            className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-600 text-white font-semibold"
+            title={`Veio do link orgânico${lead.quizSlug ? ` "${lead.quizSlug}"` : ''} (sem anúncio)`}
+          >
+            🌱 Orgânico
+          </span>
+        )}
         {lead.quizVariant && (
           <span
             className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-600 text-white font-semibold"
@@ -410,6 +418,14 @@ function LeadCard({ lead, onOpen, onEdit, onDelete }) {
             title={`Deixou o contato no quiz${lead.quizSlug ? ` "${lead.quizSlug}"` : ''}${lead.quizVariant ? ` (título ${lead.quizVariant})` : ''}`}
           >
             <ListChecks className="w-3 h-3 shrink-0" /> Quiz
+          </span>
+        )}
+        {lead.tags?.includes('organico') && (
+          <span
+            className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-600 text-white font-semibold"
+            title={`Veio do link orgânico${lead.quizSlug ? ` "${lead.quizSlug}"` : ''} (sem anúncio)`}
+          >
+            🌱 Orgânico
           </span>
         )}
         {lead.quizVariant && (
@@ -946,6 +962,9 @@ function ConversationModal({ lead, onClose, onTogglePause, onAssign, onNoteReque
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-medium flex items-center gap-1">
                 <ListChecks className="w-3 h-3" /> Quiz{lead.quizSlug ? ` · ${lead.quizSlug}` : ''}{lead.quizVariant ? ` · título ${lead.quizVariant}` : ''}
               </span>
+            )}
+            {lead.tags?.includes('organico') && (
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-600 text-white font-semibold">🌱 Orgânico</span>
             )}
             {lead.aiAgent === 'efraim' && (
               <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${lead.aiPaused ? 'bg-slate-100 text-slate-500' : 'bg-amber-500 text-white'}`}>
