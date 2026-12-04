@@ -339,7 +339,7 @@ Abordagem por DM de quem **comentou** nos posts/anúncios da `converthair` e de 
 
 ## 📸 Inbox do Instagram → Kanban (2026-12-04)
 
-Na `/ig-inbox`, painel da direita (só aparece em tela ≥ xl): botão **"Mandar pro Kanban como lead"** → nome, WhatsApp (opcional) e nota → `POST /ig-auto/conversations/:id/lead` (`InstagramAutomationService.createLeadFromConversation`). Cria o card na raia **Novo** com a Sofia **pausada**, `utm_source='instagram-dm'`, tag `instagram_dm` (selo rosa 📸 Instagram no Kanban), @ no `instagram` (o enriquecimento do perfil roda sozinho) e a origem como nota.
+Na `/ig-inbox`, painel da direita (só aparece em tela ≥ xl): botão **"Mandar pro Kanban como lead"** → nome, WhatsApp (opcional) e nota → `POST /ig-auto/conversations/:id/lead` (`InstagramAutomationService.createLeadFromConversation`). Cria o card na raia **Novo** com a Sofia **pausada**, `utm_source='instagram-dm'`, tag `instagram_dm` (selo rosa 📸 Instagram no Kanban), @ no `instagram` (a análise automática do Instagram **não** roda pra esses leads — o cron pula `utm_source='instagram-dm'`; o botão "Analisar Instagram" do card continua) e a origem como nota.
 - Sem WhatsApp o telefone fica provisório **`ig:<IGSID>`** (coluna obrigatória e única) — o Kanban esconde esse número. (O backend troca o provisório pelo real se receber o WhatsApp depois, mas a tela ainda não oferece isso: com o lead já criado ela só mostra "Já está no Kanban".)
 - Não duplica: acha o lead pelo @ ou pelo telefone e só completa @/tag. `GET .../lead` diz se a conversa já está no Kanban.
 - Não manda evento pro Meta nem mensagem pro lead.

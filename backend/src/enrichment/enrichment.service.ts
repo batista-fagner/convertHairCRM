@@ -11,6 +11,9 @@ import { AvatarStorageService } from '../sdr/avatar-storage.service';
 import { Lead, EnrichmentData } from '../common/entities/lead.entity';
 import { IgPost, IgProfile, ScrapeCreatorsClient } from './scrape-creators.client';
 
+/** utm_source dos leads criados pela inbox do Instagram (InstagramAutomationService.createLeadFromConversation). */
+const IG_DM_UTM_SOURCE = 'instagram-dm';
+
 /** Id fixo da nota no painel do card: reanalisar troca a nota em vez de empilhar. */
 const NOTE_ID = 'ig-analysis';
 const NOTE_AUTHOR = 'Análise do Instagram';
@@ -59,11 +62,15 @@ export class EnrichmentService {
       const since = new Date(Date.now() - AUTO_WINDOW_DAYS * 86_400_000);
       const leads = await this.leadsRepo.find({
         where: { createdAt: MoreThanOrEqual(since) } as any,
-        select: ['id', 'instagram', 'semInstagram', 'enrichmentData'] as any,
+        select: ['id', 'instagram', 'semInstagram', 'enrichmentData', 'utmSource'] as any,
         order: { createdAt: 'DESC' } as any,
         take: 200,
       });
-      const due = leads.filter((l) => this.needsEnrichment(l)).slice(0, 3);
+      // Lead mandado à mão da inbox do Instagram não é analisado sozinho
+      // (decisão do sócio, 2026-12-04) — o botão do card continua disponível.
+      const due = leads
+        .filter((l) => l.utmSource !== IG_DM_UTM_SOURCE && this.needsEnrichment(l))
+        .slice(0, 3);
       for (const lead of due) {
         await this.enrichLeadFromInstagram(lead.id).catch((err) =>
           this.logger.warn(`[Enriquecimento] Lead ${lead.id}: ${err.message}`),
