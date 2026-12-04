@@ -4,6 +4,7 @@ import { Repository, IsNull } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { IgTokenService } from '../ig-token/ig-token.service';
 import axios from 'axios';
+import { randomUUID } from 'crypto';
 import OpenAI from 'openai';
 import { InstagramAutomation } from './instagram-automation.entity';
 import { IgConversation, IgConversationOrigin } from './ig-conversation.entity';
@@ -53,6 +54,18 @@ const BLOCK_DELAY_MS = 2000;
 const DM_DEBOUNCE_MS = 20_000;
 
 export type IgConversationFilter = 'all' | 'unread' | 'ai_paused';
+
+/** Tag do lead que o operador mandou da inbox do Instagram pro Kanban. */
+export const IG_DM_LEAD_TAG = 'instagram_dm';
+
+/** Telefone provisório de quem veio da DM sem WhatsApp (a coluna é obrigatória e única). */
+function igPlaceholderPhone(senderIgId: string) {
+  return `ig:${senderIgId}`;
+}
+
+function slimLead(l: Lead) {
+  return { id: l.id, name: l.name, phone: l.phone, kanbanStage: l.kanbanStage };
+}
 
 /**
  * Ganchos do Social Selling (módulo social-selling). Ficam aqui como callbacks,
@@ -1169,6 +1182,89 @@ export class InstagramAutomationService {
   /** Mensagem que saiu pelo navegador (extensão) numa conversa que já existe na inbox. */
   async recordSocialOutbound(conversationId: string, text: string, sentBy: string) {
     await this.recordMessage(conversationId, 'outbound', text, 'operator', { socialSelling: true, sentBy });
+  }
+
+  // ─── Inbox → Kanban: operador marca a conversa como lead ────────────────────
+
+  /** Lead já ligado a esta conversa: pelo @ do Instagram ou pelo telefone provisório da DM. */
+  private async findLeadForConv(conv: IgConversation): Promise<Lead | null> {
+    const qb = this.leadRepo
+      .createQueryBuilder('l')
+      .where('l.phone = :ph', { ph: igPlaceholderPhone(conv.senderIgId) });
+    const handle = conv.igUsername?.trim().toLowerCase().replace(/^@/, '');
+    if (handle) qb.orWhere(`lower(trim(leading '@' from l.instagram)) = :h`, { h: handle });
+    return qb.orderBy('l.created_at', 'DESC').getOne();
+  }
+
+  async getConversationLead(id: string) {
+    const conv = await this.getConversation(id);
+    const lead = await this.findLeadForConv(conv);
+    return { lead: lead ? slimLead(lead) : null };
+  }
+
+  /**
+   * Cria o card na raia "Novo" do Kanban com a Sofia pausada (o operador
+   * conduz). Sem WhatsApp informado, o telefone fica provisório (`ig:<IGSID>`)
+   * — a coluna é obrigatória e única. Se a pessoa já é lead (mesmo @ ou mesmo
+   * telefone), não duplica: só completa o @ e a tag.
+   */
+  async createLeadFromConversation(id: string, body: { name?: string; phone?: string; note?: string }) {
+    const conv = await this.getConversation(id);
+    const handle = conv.igUsername?.trim().replace(/^@/, '') || null;
+
+    let phone: string;
+    const digits = (body.phone ?? '').replace(/\D/g, '');
+    if (digits) {
+      if (digits.length < 10 || digits.length > 13) {
+        throw new HttpException('WhatsApp inválido — use DDD + número (ex.: 71 99999-8888)', HttpStatus.BAD_REQUEST);
+      }
+      phone = digits.length <= 11 ? `55${digits}` : digits;
+    } else {
+      phone = igPlaceholderPhone(conv.senderIgId);
+    }
+
+    const existing =
+      (await this.findLeadForConv(conv)) ?? (digits ? await this.leadRepo.findOne({ where: { phone } }) : null);
+    if (existing) {
+      const patch: Partial<Lead> = {};
+      if (handle && !existing.instagram) patch.instagram = handle;
+      if (!existing.tags?.includes(IG_DM_LEAD_TAG)) patch.tags = [...(existing.tags ?? []), IG_DM_LEAD_TAG];
+      // Tinha só o telefone provisório e agora veio o WhatsApp de verdade.
+      if (digits && existing.phone.startsWith('ig:')) patch.phone = phone;
+      if (Object.keys(patch).length) {
+        await this.leadRepo.update(existing.id, patch);
+        Object.assign(existing, patch);
+        this.realtime.emitLeadUpdated(existing);
+      }
+      return { lead: slimLead(existing), created: false };
+    }
+
+    const origin =
+      conv.originType === 'comment' && conv.originCommentText
+        ? `Veio da DM do Instagram${handle ? ` (@${handle})` : ''} — comentou: "${conv.originCommentText}"`
+        : `Veio da DM do Instagram${handle ? ` (@${handle})` : ''}`;
+    const note = body.note?.trim() ? `${body.note.trim()}\n\n${origin}` : origin;
+    const now = new Date();
+
+    const lead = await this.leadRepo.save(
+      this.leadRepo.create({
+        name: body.name?.trim() || conv.igName || handle || 'Lead do Instagram',
+        phone,
+        instagram: handle ?? undefined,
+        utmSource: 'instagram-dm',
+        utmMedium: conv.originType === 'comment' ? 'comentario' : 'dm',
+        tags: [IG_DM_LEAD_TAG],
+        kanbanStage: 'novo',
+        agentMode: 'sdr',
+        aiPaused: true,
+        notes: note,
+        notesUpdatedAt: now,
+        noteEntries: [{ id: randomUUID(), author: 'ConvertHair', content: note, createdAt: now.toISOString() }],
+      }),
+    );
+    this.logger.log(`Inbox IG → Kanban: lead ${lead.id} criado da conversa ${conv.id} (${handle ?? conv.senderIgId})`);
+    this.realtime.emitLeadCreated(lead);
+    return { lead: slimLead(lead), created: true };
   }
 
   private async replyToComment(commentId: string, message: string) {

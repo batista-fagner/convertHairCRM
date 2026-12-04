@@ -118,7 +118,8 @@ function timeAgo(date) {
 }
 
 function formatPhone(phone) {
-  if (!phone) return null
+  // `ig:<id>` = veio da inbox do Instagram sem WhatsApp (telefone provisório).
+  if (!phone || phone.startsWith('ig:')) return null
   const d = phone.replace(/\D/g, '')
   const local = d.startsWith('55') ? d.slice(2) : d
   if (local.length === 11) return `(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`
@@ -285,6 +286,14 @@ function CardContent({ lead, overlay = false }) {
             🌱 Orgânico
           </span>
         )}
+        {lead.tags?.includes('instagram_dm') && (
+          <span
+            className="text-[10px] px-1.5 py-0.5 rounded-full bg-fuchsia-600 text-white font-semibold"
+            title={`Mandado da inbox do Instagram${lead.instagram ? ` (@${lead.instagram})` : ''}${lead.phone?.startsWith('ig:') ? ' — ainda sem WhatsApp' : ''}`}
+          >
+            📸 Instagram
+          </span>
+        )}
         {lead.quizVariant && (
           <span
             className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-600 text-white font-semibold"
@@ -426,6 +435,14 @@ function LeadCard({ lead, onOpen, onEdit, onDelete }) {
             title={`Veio do link orgânico${lead.quizSlug ? ` "${lead.quizSlug}"` : ''} (sem anúncio)`}
           >
             🌱 Orgânico
+          </span>
+        )}
+        {lead.tags?.includes('instagram_dm') && (
+          <span
+            className="text-[10px] px-1.5 py-0.5 rounded-full bg-fuchsia-600 text-white font-semibold"
+            title={`Mandado da inbox do Instagram${lead.instagram ? ` (@${lead.instagram})` : ''}${lead.phone?.startsWith('ig:') ? ' — ainda sem WhatsApp' : ''}`}
+          >
+            📸 Instagram
           </span>
         )}
         {lead.quizVariant && (

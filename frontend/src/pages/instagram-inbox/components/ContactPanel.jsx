@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Sparkles, PauseCircle, RotateCcw, MessageCircle, ExternalLink, Mail, Clock } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Sparkles, PauseCircle, RotateCcw, MessageCircle, ExternalLink, Mail, Clock, UserPlus, CheckCircle2 } from 'lucide-react'
 import { getAvatarColor, getInitials, formatDuration, timeAgo, igDisplayName, igHandle } from '../../../lib/format'
 import { igInboxApi } from '../../../lib/igInboxApi'
 
@@ -68,6 +69,152 @@ function CommentTimeline({ events }) {
   )
 }
 
+const STAGE_LABEL = {
+  novo: 'Novo',
+  atendimento: 'Atendimento',
+  'nao-qualificado': 'Não qualificado',
+  qualificado: 'Qualificado',
+  'ja-fez-prompt': 'Já fez prompt',
+  'ja-apresentado': 'Já apresentado',
+  'em-negociacao': 'Em negociação',
+  vendeu: 'Vendeu',
+  perdido: 'Perdido',
+}
+
+/** Operador identificou que a conversa é lead → cria o card na raia "Novo" do Kanban. */
+function KanbanLeadBlock({ contact }) {
+  const [lead, setLead] = useState(undefined) // undefined = carregando, null = ainda não é lead
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [note, setNote] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setLead(undefined)
+    setOpen(false)
+    igInboxApi
+      .getLead(contact.id)
+      .then((res) => !cancelled && setLead(res.lead))
+      .catch(() => !cancelled && setLead(null))
+    return () => {
+      cancelled = true
+    }
+  }, [contact.id])
+
+  function startForm() {
+    setName(contact.igName || contact.igUsername || '')
+    setPhone('')
+    setNote('')
+    setError(null)
+    setOpen(true)
+  }
+
+  async function save() {
+    setSaving(true)
+    setError(null)
+    try {
+      const res = await igInboxApi.createLead(contact.id, { name, phone, note })
+      setLead(res.lead)
+      setOpen(false)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (lead === undefined) return null
+
+  if (lead) {
+    return (
+      <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 space-y-1">
+        <p className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5">
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          Já está no Kanban
+        </p>
+        <p className="text-[11px] text-emerald-700/80">
+          {lead.name} · raia {STAGE_LABEL[lead.kanbanStage] || lead.kanbanStage}
+          {lead.phone?.startsWith('ig:') && ' · sem WhatsApp'}
+        </p>
+        <Link to="/kanban" className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800">
+          Abrir Kanban <ExternalLink className="w-3 h-3" />
+        </Link>
+      </div>
+    )
+  }
+
+  if (!open) {
+    return (
+      <button
+        onClick={startForm}
+        className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-fuchsia-500 text-white text-xs font-semibold hover:bg-fuchsia-600 transition"
+      >
+        <UserPlus className="w-3.5 h-3.5" />
+        Mandar pro Kanban como lead
+      </button>
+    )
+  }
+
+  const input =
+    'w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-fuchsia-200 focus:border-fuchsia-400'
+
+  return (
+    <div className="rounded-xl border border-fuchsia-200 bg-fuchsia-50/40 p-3 space-y-2.5">
+      <p className="text-xs font-semibold text-slate-700">Novo lead no Kanban (raia Novo)</p>
+      <div className="space-y-1">
+        <label htmlFor="ig-lead-name" className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Nome</label>
+        <input id="ig-lead-name" value={name} onChange={(e) => setName(e.target.value)} className={input} />
+      </div>
+      <div className="space-y-1">
+        <label htmlFor="ig-lead-phone" className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+          WhatsApp <span className="normal-case font-normal text-slate-400">(opcional)</span>
+        </label>
+        <input
+          id="ig-lead-phone"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="71 99999-8888"
+          inputMode="tel"
+          className={input}
+        />
+      </div>
+      <div className="space-y-1">
+        <label htmlFor="ig-lead-note" className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+          Nota <span className="normal-case font-normal text-slate-400">(opcional)</span>
+        </label>
+        <textarea
+          id="ig-lead-note"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          rows={2}
+          placeholder="Ex.: vende mega hair, quer saber o preço"
+          className={`${input} resize-none`}
+        />
+      </div>
+      {error && <p className="text-[11px] text-rose-600">{error}</p>}
+      <div className="flex gap-2">
+        <button
+          onClick={save}
+          disabled={saving}
+          className="flex-1 py-1.5 rounded-lg bg-fuchsia-500 text-white text-xs font-semibold hover:bg-fuchsia-600 disabled:opacity-60 transition"
+        >
+          {saving ? 'Salvando…' : 'Criar lead'}
+        </button>
+        <button
+          onClick={() => setOpen(false)}
+          disabled={saving}
+          className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 transition"
+        >
+          Cancelar
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function ContactPanel({ contact, onToggleAi, onResetContext }) {
   const name = igDisplayName(contact)
   const handle = igHandle(contact)
@@ -108,6 +255,8 @@ export default function ContactPanel({ contact, onToggleAi, onResetContext }) {
           <p className="text-sm font-semibold text-slate-800">{name}</p>
           {handle && <p className="-mt-1.5 text-xs text-slate-400">{handle}</p>}
         </div>
+
+        <KanbanLeadBlock contact={contact} />
 
         {/* Origem */}
         <Field label="Origem">

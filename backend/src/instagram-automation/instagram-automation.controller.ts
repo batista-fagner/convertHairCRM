@@ -142,4 +142,16 @@ export class InstagramAutomationController {
   resetContext(@Param('id') id: string) {
     return this.service.resetContext(id);
   }
+
+  /** Lead do Kanban ligado a esta conversa (pelo @ ou telefone provisório), ou null. */
+  @Get('conversations/:id/lead')
+  getConversationLead(@Param('id') id: string) {
+    return this.service.getConversationLead(id);
+  }
+
+  /** Operador identificou que a conversa é lead → cria o card na raia "Novo" do Kanban. */
+  @Post('conversations/:id/lead')
+  createLead(@Param('id') id: string, @Body() body: { name?: string; phone?: string; note?: string }) {
+    return this.service.createLeadFromConversation(id, body ?? {});
+  }
 }

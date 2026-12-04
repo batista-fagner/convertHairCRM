@@ -46,4 +46,9 @@ export const igInboxApi = {
     request(`/conversations/${conversationId}/ai`, { method: 'PATCH', body: JSON.stringify({ paused }) }),
 
   resetContext: (conversationId) => request(`/conversations/${conversationId}/reset`, { method: 'POST' }),
+
+  getLead: (conversationId) => request(`/conversations/${conversationId}/lead`),
+
+  createLead: (conversationId, { name, phone, note }) =>
+    request(`/conversations/${conversationId}/lead`, { method: 'POST', body: JSON.stringify({ name, phone, note }) }),
 }

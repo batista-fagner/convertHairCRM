@@ -337,6 +337,13 @@ Abordagem por DM de quem **comentou** nos posts/anúncios da `converthair` e de 
 - Ganchos ficam como callbacks em `InstagramAutomationService.setSocialSellingHooks` (o social-selling depende do serviço do Instagram pra mandar DM; injeção nos dois sentidos seria circular).
 - Status da extensão (última varredura/erro) em `settings.social_selling_ext_status`; config em `settings.social_selling_config`.
 
+## 📸 Inbox do Instagram → Kanban (2026-12-04)
+
+Na `/ig-inbox`, painel da direita (só aparece em tela ≥ xl): botão **"Mandar pro Kanban como lead"** → nome, WhatsApp (opcional) e nota → `POST /ig-auto/conversations/:id/lead` (`InstagramAutomationService.createLeadFromConversation`). Cria o card na raia **Novo** com a Sofia **pausada**, `utm_source='instagram-dm'`, tag `instagram_dm` (selo rosa 📸 Instagram no Kanban), @ no `instagram` (o enriquecimento do perfil roda sozinho) e a origem como nota.
+- Sem WhatsApp o telefone fica provisório **`ig:<IGSID>`** (coluna obrigatória e única) — o Kanban esconde esse número. (O backend troca o provisório pelo real se receber o WhatsApp depois, mas a tela ainda não oferece isso: com o lead já criado ela só mostra "Já está no Kanban".)
+- Não duplica: acha o lead pelo @ ou pelo telefone e só completa @/tag. `GET .../lead` diz se a conversa já está no Kanban.
+- Não manda evento pro Meta nem mensagem pro lead.
+
 ## 📊 Tracking
 
 - UTMs capturados na `ConvertHairPage` (click no botão)
