@@ -10,6 +10,8 @@ const SOCKET_URL = API.replace(/\/api\/?$/, '') || 'http://localhost:3002'
 // Precisa bater com ORPHAN_CAMPAIGN_FILTER do backend (leads.service.ts)
 const ORPHAN_CAMPAIGN = 'orfao'
 const ALL_CAMPAIGNS = '__all__'
+// Precisa bater com ORGANIC_FILTER do backend (leads.service.ts)
+const ORGANIC = '__organico'
 
 const COLUMNS = [
   { id: 'novo',            title: 'Novo Lead',       icon: UserPlus,        accent: 'slate',   dot: 'bg-slate-400' },
@@ -1879,6 +1881,7 @@ export default function KanbanLeads() {
   // board ou ser ignorado (lead de outra campanha não deve aparecer no meio).
   const matchesCampaignFilter = useCallback((lead, filter) => {
     if (filter === ALL_CAMPAIGNS) return true
+    if (filter === ORGANIC) return !!lead.tags?.includes('organico')
     if (filter === ORPHAN_CAMPAIGN) return !lead.utmCampaign
     return lead.utmCampaign === filter
   }, [])
@@ -2091,7 +2094,7 @@ export default function KanbanLeads() {
       .then((rows) => {
         if (!active) return
         setCampaigns(rows || [])
-        const latestReal = (rows || []).find((r) => r.campaign)
+        const latestReal = (rows || []).find((r) => r.campaign && r.campaign !== ORGANIC)
         if (latestReal) setCampaignFilter(latestReal.campaign)
       })
       .catch((e) => console.error('Erro ao carregar campanhas', e))
@@ -2209,9 +2212,14 @@ export default function KanbanLeads() {
               className="pl-9 pr-7 py-2 rounded-lg border border-slate-200 bg-white text-sm outline-none focus:ring-2 focus:ring-violet-300 max-w-[220px] appearance-none"
             >
               <option value={ALL_CAMPAIGNS}>Todas as campanhas</option>
-              {campaigns.filter((c) => c.campaign).map((c) => (
+              {campaigns.filter((c) => c.campaign && c.campaign !== ORGANIC).map((c) => (
                 <option key={c.campaign} value={c.campaign}>{c.campaign} ({c.count})</option>
               ))}
+              {campaigns.some((c) => c.campaign === ORGANIC) && (
+                <option value={ORGANIC}>
+                  🌱 Orgânico (bio) ({campaigns.find((c) => c.campaign === ORGANIC)?.count || 0})
+                </option>
+              )}
               {campaigns.some((c) => !c.campaign) && (
                 <option value={ORPHAN_CAMPAIGN}>
                   Órfão — sem campanha ({campaigns.find((c) => !c.campaign)?.count || 0})

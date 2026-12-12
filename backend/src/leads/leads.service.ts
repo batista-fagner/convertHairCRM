@@ -1,11 +1,13 @@
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, IsNull, Not, Repository } from 'typeorm';
+import { Between, IsNull, Not, Raw, Repository } from 'typeorm';
 import { Lead, LeadClassification, KanbanStage, KANBAN_STAGES } from '../common/entities/lead.entity';
 import { KanbanCustomStage } from '../common/entities/kanban-custom-stage.entity';
 
 /** Valor de filtro usado pelo frontend pra pedir só os leads sem campanha atribuída (orgânicos). */
 export const ORPHAN_CAMPAIGN_FILTER = 'orfao';
+// Pseudo-filtro do Kanban: leads com a tag 'organico' (link da bio etc.), sem importar a campanha.
+export const ORGANIC_FILTER = '__organico';
 
 /** Teto de cards carregados POR RAIA no Kanban (ver findKanban). */
 const KANBAN_PER_STAGE_LIMIT = 300;
@@ -214,7 +216,9 @@ export class LeadsService {
    */
   async findKanban(campaign?: string): Promise<Record<string, Lead[]>> {
     const where: { agentMode: 'sdr'; utmCampaign?: any; kanbanStage?: any } = { agentMode: 'sdr' };
-    if (campaign === ORPHAN_CAMPAIGN_FILTER) {
+    if (campaign === ORGANIC_FILTER) {
+      (where as any).tags = Raw((alias) => `${alias} @> '["organico"]'::jsonb`);
+    } else if (campaign === ORPHAN_CAMPAIGN_FILTER) {
       where.utmCampaign = IsNull();
     } else if (campaign) {
       where.utmCampaign = campaign;
@@ -300,7 +304,7 @@ export class LeadsService {
    * `campaign: null` = grupo "Órfão" (leads sem atribuição, ex.: tráfego orgânico).
    */
   async listCampaigns(): Promise<{ campaign: string | null; count: number; lastLeadAt: Date }[]> {
-    return this.leadsRepo.query(`
+    const rows = await this.leadsRepo.query(`
       SELECT
         utm_campaign AS "campaign",
         COUNT(*)::int AS "count",
@@ -310,6 +314,14 @@ export class LeadsService {
       GROUP BY utm_campaign
       ORDER BY "lastLeadAt" DESC NULLS LAST
     `);
+    // Pseudo-campanha "Orgânico" no fim da lista (não vira filtro padrão do front)
+    const [organic] = await this.leadsRepo.query(`
+      SELECT COUNT(*)::int AS "count", MAX(created_at) AS "lastLeadAt"
+      FROM leads
+      WHERE agent_mode = 'sdr' AND tags @> '["organico"]'::jsonb
+    `);
+    if (organic?.count > 0) rows.push({ campaign: ORGANIC_FILTER, count: organic.count, lastLeadAt: organic.lastLeadAt });
+    return rows;
   }
 
   // string (não KanbanStage) porque o alvo pode ser uma raia customizada
