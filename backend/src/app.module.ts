@@ -21,6 +21,7 @@ import { IgPost } from './ig-posts/ig-post.entity';
 import { Quiz } from './common/entities/quiz.entity';
 import { QuizSubmission } from './common/entities/quiz-submission.entity';
 import { QuizProgress } from './common/entities/quiz-progress.entity';
+import { OfferCheckoutClick } from './common/entities/offer-checkout-click.entity';
 import { Carousel } from './carousel/carousel.entity';
 import { Prospect } from './prospecting/prospect.entity';
 import { AudioAsset } from './video-edit/audio-asset.entity';
@@ -73,7 +74,7 @@ import { IgAuditModule } from './ig-audit/ig-audit.module';
         // Supabase exige SSL; `DATABASE_SSL=false` permite apontar para um
         // Postgres local descartável ao testar sem tocar em produção.
         ssl: config.get('DATABASE_SSL') === 'false' ? false : { rejectUnauthorized: false },
-        entities: [Lead, KanbanCustomStage, AgendaAvailability, AgendaBlock, Campaign, Form, InstagramAutomation, IgConversation, IgMessage, IgCommentEvent, Setting, FollowupRule, FollowupVideo, SmsContact, SmsMessage, IgPost, Quiz, QuizSubmission, QuizProgress, Carousel, Prospect, AudioAsset, VideoEditJob, ColdCallLead, ColdCallStage, IgAudit, User, SocialLead, SocialSignal],
+        entities: [Lead, KanbanCustomStage, AgendaAvailability, AgendaBlock, Campaign, Form, InstagramAutomation, IgConversation, IgMessage, IgCommentEvent, Setting, FollowupRule, FollowupVideo, SmsContact, SmsMessage, IgPost, Quiz, QuizSubmission, QuizProgress, OfferCheckoutClick, Carousel, Prospect, AudioAsset, VideoEditJob, ColdCallLead, ColdCallStage, IgAudit, User, SocialLead, SocialSignal],
         synchronize: true,
         logging: false,
         timezone: 'Z',

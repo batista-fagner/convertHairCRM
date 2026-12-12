@@ -11,6 +11,7 @@ import sharp from 'sharp';
 import { Quiz, QuizQuestion } from '../common/entities/quiz.entity';
 import { QuizSubmission } from '../common/entities/quiz-submission.entity';
 import { QuizProgress } from '../common/entities/quiz-progress.entity';
+import { OfferCheckoutClick } from '../common/entities/offer-checkout-click.entity';
 import { FacebookService, PixelOverride } from '../facebook/facebook.service';
 import { TrackingService } from '../tracking/tracking.service';
 import { Lead } from '../common/entities/lead.entity';
@@ -200,6 +201,7 @@ export class QuizService {
     @InjectRepository(Quiz) private repo: Repository<Quiz>,
     @InjectRepository(QuizSubmission) private submissionRepo: Repository<QuizSubmission>,
     @InjectRepository(QuizProgress) private progressRepo: Repository<QuizProgress>,
+    @InjectRepository(OfferCheckoutClick) private checkoutClickRepo: Repository<OfferCheckoutClick>,
     private facebookService: FacebookService,
     private trackingService: TrackingService,
     private config: ConfigService,
@@ -322,12 +324,33 @@ export class QuizService {
     dto: {
       eventName?: string; eventId?: string; url?: string; contentName?: string;
       fbclid?: string; fbc?: string; fbp?: string; clickId?: string; clientIp?: string; userAgent?: string;
+      utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;
     },
   ): Promise<{ ok: true }> {
     const allowed = ['ViewContent', 'InitiateCheckout'];
     if (!dto.eventName || !allowed.includes(dto.eventName) || !dto.eventId) return { ok: true };
     if (isBotUserAgent(dto.userAgent) || isMetaNetworkIp(dto.clientIp)) return { ok: true };
     const quiz = await this.findBySlug(slug);
+    if (dto.eventName === 'InitiateCheckout') {
+      const cut = (v?: string) => (v ? String(v).slice(0, 200) : null);
+      // fbclid também vem dentro do _fbc (fb.1.<ts>.<fbclid>) quando não estiver no localStorage
+      const fbclid = dto.fbclid || (dto.fbc ? String(dto.fbc).split('.').slice(3).join('.') : '') || null;
+      this.checkoutClickRepo
+        .save(
+          this.checkoutClickRepo.create({
+            fbclid: cut(fbclid || undefined),
+            clickId: cut(dto.clickId),
+            quizSlug: slug,
+            contentName: cut(dto.contentName),
+            utmSource: cut(dto.utmSource),
+            utmMedium: cut(dto.utmMedium),
+            utmCampaign: cut(dto.utmCampaign),
+            utmContent: cut(dto.utmContent),
+            utmTerm: cut(dto.utmTerm),
+          }),
+        )
+        .catch((err) => this.logger.error(`Erro ao gravar clique de checkout: ${err.message}`));
+    }
     const pixelOverride = quizPixelOverride(quiz);
     const contentName = dto.contentName ? String(dto.contentName).slice(0, 60) : undefined;
     this.facebookService
@@ -341,6 +364,19 @@ export class QuizService {
       )
       .catch((err) => this.logger.error(`Erro ao enviar ${dto.eventName} da oferta: ${err.message}`));
     return { ok: true };
+  }
+
+  /** Último clique de compra da oferta com esse fbclid (janela de 14 dias) —
+   * usado pelo webhook da Greenn pra descobrir de qual quiz/anúncio veio a venda. */
+  async findCheckoutClickByFbclid(fbclid?: string): Promise<OfferCheckoutClick | null> {
+    if (!fbclid) return null;
+    const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    return this.checkoutClickRepo
+      .createQueryBuilder('c')
+      .where('c.fbclid = :fbclid', { fbclid })
+      .andWhere('c.created_at >= :since', { since })
+      .orderBy('c.created_at', 'DESC')
+      .getOne();
   }
 
   async trackProgress(slug: string, dto: ProgressDto): Promise<{ ok: true }> {

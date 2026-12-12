@@ -60,17 +60,6 @@ interface GreennWebhookPayload {
 // coluna/tabela.
 const RECOVERY_DEDUPE_WINDOW_MS = 6 * 60 * 60 * 1000; // 6h
 
-/** Lê utm_source/utm_medium/utm_campaign de productMetas (nível raiz do
- * payload, não dentro de `sale`) — devolve undefined pra cada chave ausente
- * (upsertLead só grava o que vier preenchido). */
-function extractUtmFromProductMetas(productMetas?: Record<string, string>) {
-  return {
-    utmSource: productMetas?.utm_source || undefined,
-    utmMedium: productMetas?.utm_medium || undefined,
-    utmCampaign: productMetas?.utm_campaign || undefined,
-  };
-}
-
 /**
  * Lê fbclid/fbc/fbp de sale.saleMetas (campos automáticos da Greenn, capturados
  * do navegador de quem pagou — ver comentário no tipo GreennWebhookPayload).
@@ -172,7 +161,7 @@ export class GreennService {
         email: payload.client?.email,
         tag: TAG_COMPROU,
         kanbanStage: 'vendeu',
-        ...extractUtmFromProductMetas(payload.productMetas),
+        ...(await this.resolveSaleOrigin(payload)),
         ...extractTrackingFromSaleMetas(payload.sale?.saleMetas),
       });
       await this.sendWelcomeMessage(normalizedPhone, payload.client?.name);
@@ -288,7 +277,7 @@ export class GreennService {
       email: payload.client?.email,
       tag: TAG_PIX_PENDENTE,
       kanbanStage: 'novo',
-      ...extractUtmFromProductMetas(payload.productMetas),
+      ...(await this.resolveSaleOrigin(payload)),
       ...extractTrackingFromSaleMetas(payload.sale?.saleMetas),
     });
 
@@ -378,6 +367,9 @@ export class GreennService {
     utmSource?: string;
     utmMedium?: string;
     utmCampaign?: string;
+    utmContent?: string;
+    utmTerm?: string;
+    campaignTag?: string;
     fbclid?: string;
     fbc?: string;
     fbp?: string;
@@ -391,7 +383,7 @@ export class GreennService {
     // lead antigo do workshop que comprou por um disparo no grupo fica
     // marcado como "veio desse disparo" sem perder o histórico de onde ele
     // entrou de fato no CRM.
-    const campaignTag = params.utmCampaign?.trim() || undefined;
+    const campaignTag = params.campaignTag?.trim() || undefined;
 
     try {
       const existing = await this.leadsService.findByPhoneSuffix(phone);
@@ -432,6 +424,8 @@ export class GreennService {
         utmSource: params.utmSource,
         utmMedium: params.utmMedium,
         utmCampaign: params.utmCampaign,
+        utmContent: params.utmContent,
+        utmTerm: params.utmTerm,
         // Única fonte de clique real que existe pra quem nunca passou pelo
         // quiz/grupo antes de comprar — ver extractTrackingFromSaleMetas.
         fbclid: params.fbclid,
@@ -459,6 +453,31 @@ export class GreennService {
       // "extra", não o core do webhook.
       this.logger.error(`Erro ao criar/atualizar Lead da Greenn (${phone}): ${err.message}`);
     }
+  }
+
+  /**
+   * Origem da venda. As "Metas" fixas do produto na Greenn (productMetas) NÃO
+   * servem: valem pra toda venda, venha de onde vier (ficaram com o rótulo do
+   * disparo de 22/09 e marcavam tudo como "disparo-base"). A origem real vem do
+   * clique de compra gravado na página de oferta (casado pelo fbclid, que a
+   * Greenn devolve em saleMetas): quiz de origem, campanha e motivo. Sem clique
+   * casado, a origem fica "greenn" (desconhecida) — nunca inventa campanha.
+   */
+  private async resolveSaleOrigin(payload: GreennWebhookPayload) {
+    const fbclid = extractTrackingFromSaleMetas(payload.sale?.saleMetas).fbclid;
+    const click = await this.quizService.findCheckoutClickByFbclid(fbclid).catch(() => null);
+    if (!click) {
+      return { utmSource: 'greenn', utmMedium: 'checkout', campaignTag: 'origem-desconhecida' };
+    }
+    this.logger.log(`Venda Greenn casada com clique da oferta (quiz ${click.quizSlug}, ${click.contentName || '-'})`);
+    return {
+      utmSource: 'quiz',
+      utmMedium: click.utmMedium || click.quizSlug,
+      utmCampaign: click.utmCampaign || undefined,
+      utmContent: click.utmContent || undefined,
+      utmTerm: click.utmTerm || undefined,
+      campaignTag: click.contentName ? `oferta-${click.contentName}` : `oferta-${click.quizSlug}`,
+    };
   }
 
   private normalizePhone(phone: string): string {
