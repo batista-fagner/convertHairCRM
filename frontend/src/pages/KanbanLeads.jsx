@@ -4,6 +4,9 @@ import { io } from 'socket.io-client'
 import { socketOptions, getUser } from '../lib/auth'
 import { ClipboardList, ListChecks, Flame, Snowflake, UserPlus, XCircle, Phone, Mail, UserCheck, Loader2, X, MessageCircle, PauseCircle, Bot, MoreVertical, Pencil, Trash2, Play, Eye, EyeOff, Handshake, Trophy, HeadphonesIcon, Paperclip, Send, FileText, Video, StickyNote, ChevronDown, ChevronUp, Plus, CheckCircle2, Megaphone, Search, Layers, Mic, Square, Check, CalendarClock, Zap, RefreshCw, Share2 } from 'lucide-react'
 
+import Toaster from '../components/Toaster'
+import { toast } from '../lib/toast'
+
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3002/api'
 const SOCKET_URL = API.replace(/\/api\/?$/, '') || 'http://localhost:3002'
 
@@ -712,11 +715,14 @@ function ConversationModal({ lead, onClose, onTogglePause, onAssign, onNoteReque
     try {
       const notified = await onSaveMeeting(lead.id, iso)
       if (clear) setMeetingValue('')
-      setMeetingResult(notified > 0
+      const result = notified > 0
         ? { ok: true, text: clear ? 'Desmarcada — closer avisado no WhatsApp' : 'Salva — closer avisado no WhatsApp' }
-        : { ok: false, text: 'Salva, mas o aviso não saiu — confira o telefone do closer em Configurações' })
+        : { ok: false, text: 'Salva, mas o aviso não saiu — confira o telefone do closer em Configurações' }
+      setMeetingResult(result)
+      toast[result.ok ? 'ok' : 'error'](`Reunião: ${result.text}`)
     } catch {
       setMeetingResult({ ok: false, text: 'Erro ao salvar a reunião. Tente de novo.' })
+      toast.error('Erro ao salvar a reunião. Tente de novo.')
     } finally {
       setMeetingSaving(false)
     }
@@ -727,8 +733,10 @@ function ConversationModal({ lead, onClose, onTogglePause, onAssign, onNoteReque
     fetch(`${API}/settings/share-contacts`).then(r => r.json()).then(d => Array.isArray(d) && setShareContacts(d)).catch(() => {})
   }, [shareOpen])
 
-  const toggleSharePick = (phone) =>
+  const toggleSharePick = (phone) => {
+    setShareResult(null) // nova seleção: o botão volta a ser "Enviar"
     setSharePicked(p => p.includes(phone) ? p.filter(x => x !== phone) : [...p, phone])
+  }
 
   const sendShare = async () => {
     const typed = sharePhone.replace(/\D/g, '')
@@ -756,12 +764,18 @@ function ConversationModal({ lead, onClose, onTogglePause, onAssign, onNoteReque
           }).then(r => r.json()).then(d => Array.isArray(d) && setShareContacts(d)).catch(() => {})
         }
       }
-      setShareResult({ ok: true, text: `Enviado pra ${data.sent} ${data.sent === 1 ? 'pessoa' : 'pessoas'} (resumo + cartão de contato)` })
+      const sentText = `Contato de ${lead.name} enviado pra ${data.sent} ${data.sent === 1 ? 'pessoa' : 'pessoas'}`
+      setShareResult({ ok: true, text: `${sentText} (resumo + cartão de contato)` })
+      // parte dos números pode ter falhado (o backend só dá erro se falharem todos)
+      if (data.total > data.sent) toast.error(`${sentText}, mas falhou em ${data.total - data.sent}`)
+      else toast.ok(sentText)
       setSharePhone('')
       setShareName('')
       setSharePicked([])
     } catch (err) {
-      setShareResult({ ok: false, text: err.message && err.message !== 'Erro' ? err.message : 'Não consegui enviar. Tente de novo.' })
+      const reason = err.message && err.message !== 'Erro' ? err.message : 'Não consegui enviar. Tente de novo.'
+      setShareResult({ ok: false, text: reason })
+      toast.error(`Contato não enviado: ${reason}`)
     } finally {
       setShareSending(false)
     }
@@ -905,7 +919,9 @@ function ConversationModal({ lead, onClose, onTogglePause, onAssign, onNoteReque
         throw new Error(err.message || `Erro ${res.status}`)
       }
       setSelectedMsg(null)
+      toast.ok('Mensagem apagada para todos')
     } catch (err) {
+      toast.error(`Não apagou a mensagem: ${err.message}`)
       setDeleteMsgError(err.message || 'Falha ao apagar')
     } finally {
       setDeletingMsg(false)
@@ -921,8 +937,10 @@ function ConversationModal({ lead, onClose, onTogglePause, onAssign, onNoteReque
       const d = await res.json()
       if (!res.ok) throw new Error(d.message || `Erro ${res.status}`)
       setCuriosityResult({ ok: true, text: `${d.deleted}/${d.total} apagadas` })
+      toast.ok(`Disparo concluído: ${d.deleted}/${d.total} apagadas`)
     } catch (err) {
       setCuriosityResult({ ok: false, text: err.message || 'Falha ao disparar' })
+      toast.error(err.message || 'Falha ao disparar')
     } finally {
       setCuriosityLoading(false)
       setTimeout(() => setCuriosityResult(null), 4000)
@@ -1183,15 +1201,24 @@ function ConversationModal({ lead, onClose, onTogglePause, onAssign, onNoteReque
               <button
                 onClick={sendShare}
                 disabled={shareSending || (!sharePicked.length && sharePhone.replace(/\D/g, '').length < 10)}
-                className="flex items-center gap-1.5 text-xs font-medium text-white bg-violet-600 hover:bg-violet-700 disabled:opacity-50 px-3 py-2 rounded-lg transition"
+                className={`flex items-center gap-1.5 text-xs font-medium text-white px-3 py-2 rounded-lg transition ${
+                  shareResult?.ok && !sharePicked.length && !sharePhone
+                    ? 'bg-emerald-600'
+                    : 'bg-violet-600 hover:bg-violet-700 disabled:opacity-50'
+                }`}
               >
-                {shareSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                Enviar
+                {shareSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  : shareResult?.ok && !sharePicked.length && !sharePhone ? <CheckCircle2 className="w-3.5 h-3.5" />
+                  : <Send className="w-3.5 h-3.5" />}
+                {shareSending ? 'Enviando…' : shareResult?.ok && !sharePicked.length && !sharePhone ? 'Enviado' : 'Enviar'}
               </button>
             </div>
+            {!shareResult && !shareSending && !sharePicked.length && !sharePhone && (
+              <p className="text-[11px] mt-1.5 text-slate-500">Toque num número acima (ou digite um) pra liberar o Enviar.</p>
+            )}
             {shareResult && (
-              <p className={`text-[11px] mt-1.5 flex items-center gap-1 ${shareResult.ok ? 'text-emerald-600' : 'text-amber-700'}`}>
-                {shareResult.ok && <CheckCircle2 className="w-3 h-3" />} {shareResult.text}
+              <p role="status" className={`text-sm font-medium mt-2 flex items-center gap-1.5 rounded-lg px-3 py-2 ${shareResult.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
+                {shareResult.ok && <CheckCircle2 className="w-4 h-4 shrink-0" />} {shareResult.text}
               </p>
             )}
           </div>
@@ -1461,7 +1488,9 @@ function NotesPanel({ lead, onClose, onNoteRequest }) {
       }
       const res = await fetch(`${API}/leads/${lead.id}/enrich`, { method: 'POST' })
       if (!res.ok) throw new Error()
+      toast.ok('Análise do Instagram pedida — a nota aparece no painel')
     } catch {
+      toast.error('Não deu pra analisar o Instagram agora')
       setAnalyzeError('Não deu pra analisar agora. Tente de novo em alguns minutos.')
     } finally {
       setAnalyzing(false)
@@ -1768,6 +1797,7 @@ function CreateLeadModal({ open, onClose, onCreate }) {
       const data = await res.json()
       if (!res.ok) throw new Error(data.message || 'Erro ao criar lead')
       onCreate(data)
+      toast.ok('Lead criado')
       close()
     } catch (e) {
       setError(e.message || 'Erro ao criar lead')
@@ -1953,21 +1983,29 @@ export default function KanbanLeads() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name }),
       })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const fresh = await res.json()
       updateLeadInPlace(fresh)
+      toast.ok('Nome salvo')
     } catch (e) {
       console.error('Erro ao salvar nome', e)
+      updateLeadInPlace({ id: lead.id, name: lead.name }) // reverte
+      toast.error('Não salvou o nome. Tente de novo.')
     }
   }, [updateLeadInPlace])
 
   const deleteLead = useCallback(async (lead) => {
     removeLead(lead.id) // otimista
     try {
-      await fetch(`${API}/leads/${lead.id}`, { method: 'DELETE' })
+      const res = await fetch(`${API}/leads/${lead.id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      toast.ok(`Lead ${lead.name} excluído`)
     } catch (e) {
       console.error('Erro ao excluir lead', e)
+      placeLead(lead) // volta o card
+      toast.error('Não excluiu o lead. Tente de novo.')
     }
-  }, [removeLead])
+  }, [removeLead, placeLead])
 
   const assignVendedor = useCallback(async (leadId, assignedTo) => {
     updateLeadInPlace({ id: leadId, assignedTo })
@@ -1977,11 +2015,14 @@ export default function KanbanLeads() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ assignedTo }),
       })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const fresh = await res.json()
       updateLeadInPlace(fresh)
       setSelected(prev => prev?.id === leadId ? { ...prev, assignedTo: fresh.assignedTo } : prev)
+      toast.ok('Vendedor salvo')
     } catch (e) {
       console.error('Erro ao salvar vendedor', e)
+      toast.error('Não salvou o vendedor. Tente de novo.')
     }
   }, [updateLeadInPlace])
 
@@ -1997,6 +2038,7 @@ export default function KanbanLeads() {
     }
     const stage = await res.json()
     setCustomStages((prev) => [...prev, stage])
+    toast.ok('Raia criada')
     setBoard((prev) => ({ ...prev, [stage.stageKey]: [] }))
   }, [setCustomStages])
 
@@ -2008,10 +2050,13 @@ export default function KanbanLeads() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title }),
       })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const fresh = await res.json()
       setCustomStages((prev) => prev.map((s) => (s.id === column.dbId ? fresh : s)))
+      toast.ok('Raia renomeada')
     } catch (e) {
       console.error('Erro ao renomear raia', e)
+      toast.error('Não renomeou a raia')
       reloadCustomStages()
     }
   }, [setCustomStages, reloadCustomStages])
@@ -2022,10 +2067,11 @@ export default function KanbanLeads() {
       const res = await fetch(`${API}/leads/kanban-stages/${column.dbId}`, { method: 'DELETE' })
       if (!res.ok) {
         const err = await res.json().catch(() => null)
-        alert(err?.message || 'Não foi possível excluir a raia.')
+        toast.error(err?.message || 'Não foi possível excluir a raia.')
         return
       }
       setCustomStages((prev) => prev.filter((s) => s.id !== column.dbId))
+      toast.ok('Raia excluída')
       setBoard((prev) => {
         const next = { ...prev }
         delete next[column.id]
@@ -2047,6 +2093,7 @@ export default function KanbanLeads() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const fresh = await res.json()
     updateLeadInPlace(fresh)
+    toast.ok(method === 'DELETE' ? 'Nota excluída' : 'Nota salva')
     return fresh
   }, [updateLeadInPlace])
 
@@ -2076,11 +2123,14 @@ export default function KanbanLeads() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ paused }),
       })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const fresh = await res.json()
       updateLeadInPlace(fresh)
+      toast.ok(paused ? 'IA pausada nesse lead' : 'IA reativada nesse lead')
     } catch (e) {
       console.error('Erro ao alternar pausa da IA', e)
       updateLeadInPlace({ id: lead.id, aiPaused: !paused }) // reverte
+      toast.error(paused ? 'Não pausou a IA. Tente de novo.' : 'Não reativou a IA. Tente de novo.')
     }
   }, [updateLeadInPlace])
 
@@ -2170,7 +2220,17 @@ export default function KanbanLeads() {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kanbanStage: target }),
-    }).catch((e) => console.error('Erro ao mover lead', e))
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const title = columnsRef.current.find((c) => c.id === target)?.title || target
+        toast.ok(`${lead.name} movido pra ${title}`)
+      })
+      .catch((e) => {
+        console.error('Erro ao mover lead', e)
+        placeLead({ ...lead, kanbanStage: current }) // volta pra raia anterior
+        toast.error('Não moveu o card. Tente de novo.')
+      })
   }
 
   // Abre o modal só se não acabou de arrastar (evita abrir após soltar)
@@ -2309,6 +2369,7 @@ export default function KanbanLeads() {
       <EditNameModal key={editing?.id} lead={editing} onClose={() => setEditing(null)} onSave={saveName} />
       <ConfirmDeleteModal lead={deleting} onClose={() => setDeleting(null)} onConfirm={deleteLead} />
       <CreateLeadModal open={creating} onClose={() => setCreating(false)} onCreate={createLead} />
+      <Toaster />
     </div>
   )
 }
