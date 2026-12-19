@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import StoryPeople from './StoryPeople'
 import { Eye, Heart, Loader2, ExternalLink, AlertTriangle, ChevronDown, ChevronUp, Search } from 'lucide-react'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3002/api'
@@ -17,6 +18,7 @@ const fmt = (iso) =>
 const byHeat = (a, b) => Number(b.liked) - Number(a.liked) || b.seen - a.seen || a.username.localeCompare(b.username)
 
 export default function SocialStories() {
+  const [mode, setMode] = useState('pessoas')
   const [data, setData] = useState(null)
   const [openId, setOpenId] = useState(null)
   const [search, setSearch] = useState('')
@@ -69,7 +71,7 @@ export default function SocialStories() {
             ? 'Deixe o Chrome aberto e não mexa na aba que a extensão abrir.'
             : request.finishedAt
               ? `Última captura: ${fmt(request.finishedAt)} · ${request.captured || 0} story(ies)`
-              : 'A lista só existe enquanto o story está no ar. Capture antes de expirar.'}
+              : 'A captura é automática, 22h depois de cada story. O botão é só se quiser ver antes.'}
         </p>
       </div>
 
@@ -79,6 +81,16 @@ export default function SocialStories() {
         </p>
       )}
 
+      <div className="flex gap-4 border-b border-slate-200">
+        {[['pessoas', 'Acompanhamento'], ['stories', 'Por story']].map(([key, label]) => (
+          <button key={key} onClick={() => setMode(key)}
+            className={`pb-2 -mb-px text-sm border-b-2 ${mode === key ? 'border-violet-600 text-violet-700 font-medium' : 'border-transparent text-slate-500'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'pessoas' ? <StoryPeople refreshKey={request.finishedAt} /> : (<>
       {stories.length > 0 && (
         <label className="relative block max-w-xs">
           <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -105,7 +117,8 @@ export default function SocialStories() {
               <span>
                 <span className="block text-sm font-semibold text-slate-800">Story de {fmt(story.takenAt)}</span>
                 <span className="text-xs text-slate-500">
-                  {story.viewCount} viram · {story.viewers.length} listados{likes ? ` · ${likes} curtiram` : ''}
+                  {story.capturedAt ? `${story.viewCount} viram · ${story.viewers.length} listados${likes ? ` · ${likes} curtiram` : ''}` : story.scheduledFor ? 'Ainda não capturado' : 'Expirou sem captura'}
+                  {story.scheduledFor ? ` · captura agendada para ${fmt(story.scheduledFor)}` : ''}
                 </span>
               </span>
               {open ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
@@ -130,6 +143,7 @@ export default function SocialStories() {
           </section>
         )
       })}
+      </>)}
     </div>
   )
 }

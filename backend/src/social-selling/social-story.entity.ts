@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index, Unique } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index, Unique, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 
 /** Um story da converthair, identificado pela hora da postagem. */
 @Entity('social_stories')
@@ -13,8 +13,9 @@ export class SocialStory {
   @Column({ name: 'view_count', type: 'int', default: 0 })
   viewCount: number;
 
-  @Column({ name: 'captured_at', type: 'timestamptz' })
-  capturedAt: Date;
+  /** Nulo = story visto pela API mas ainda sem a lista de quem viu. */
+  @Column({ name: 'captured_at', type: 'timestamptz', nullable: true })
+  capturedAt?: Date | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
@@ -42,4 +43,22 @@ export class SocialStoryViewer {
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
+}
+
+export interface StoryAction { type: 'curti' | 'comentei' | 'abordei'; at: string }
+
+/** O que o sócio já fez com quem vê os stories (marcado à mão). */
+@Entity('social_story_people')
+export class SocialStoryPerson {
+  @PrimaryColumn('varchar')
+  username: string;
+
+  @Column({ name: 'ignored', type: 'boolean', default: false })
+  ignored: boolean;
+
+  @Column({ name: 'actions', type: 'jsonb', default: () => "'[]'" })
+  actions: StoryAction[];
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt: Date;
 }

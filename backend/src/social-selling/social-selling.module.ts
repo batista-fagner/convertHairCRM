@@ -4,8 +4,9 @@ import { ConfigModule } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { SocialLead } from './social-lead.entity';
 import { SocialSignal } from './social-signal.entity';
-import { SocialStory, SocialStoryViewer } from './social-story.entity';
+import { SocialStory, SocialStoryViewer, SocialStoryPerson } from './social-story.entity';
 import { SocialStoriesService } from './social-stories.service';
+import { IgTokenModule } from '../ig-token/ig-token.module';
 import { Lead } from '../common/entities/lead.entity';
 import { SocialSellingService } from './social-selling.service';
 import { SocialSellingController, SocialSellingExtController } from './social-selling.controller';
@@ -21,7 +22,7 @@ const queueParts = queueEngineEnabled ? [BullModule.registerQueue({ name: SOCIAL
 const queueProviders = queueEngineEnabled ? [SocialSellingQueueProcessor] : [];
 
 @Module({
-  imports: [TypeOrmModule.forFeature([SocialLead, SocialSignal, SocialStory, SocialStoryViewer, Lead]), ConfigModule, SettingsModule, InstagramAutomationModule, AgendaModule, ...queueParts],
+  imports: [TypeOrmModule.forFeature([SocialLead, SocialSignal, SocialStory, SocialStoryViewer, SocialStoryPerson, Lead]), ConfigModule, SettingsModule, InstagramAutomationModule, AgendaModule, IgTokenModule, ...queueParts],
   controllers: [SocialSellingExtController, SocialSellingController],
   providers: [SocialSellingService, SocialStoriesService, ...queueProviders],
 })

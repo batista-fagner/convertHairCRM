@@ -58,6 +58,16 @@ export class SocialSellingController {
     private readonly stories: SocialStoriesService,
   ) {}
 
+  @Get('stories/people')
+  storyPeople() {
+    return this.stories.peopleList();
+  }
+
+  @Post('stories/people/:username')
+  markPerson(@Param('username') username: string, @Body() body: { type?: string }) {
+    return this.stories.mark(username, body?.type || '');
+  }
+
   @Get('stories')
   listStories() {
     return this.stories.list();
