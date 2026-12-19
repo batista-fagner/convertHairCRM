@@ -4,6 +4,8 @@ import {
   Puzzle, AlertTriangle, ExternalLink, Save, ChevronDown, ChevronUp,
 } from 'lucide-react'
 
+import SocialStories from '../components/SocialStories'
+
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3002/api'
 
 const TEMPS = {
@@ -184,6 +186,7 @@ export default function SocialSelling() {
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState(null)
   const [error, setError] = useState('')
+  const [view, setView] = useState('abordagem')
   const [tab, setTab] = useState('pendentes')
   const [temperature, setTemperature] = useState('')
   const [signal, setSignal] = useState('')
@@ -316,6 +319,17 @@ export default function SocialSelling() {
         </p>
       )}
 
+      <div className="inline-flex gap-1 p-1 bg-slate-100 rounded-lg mb-5">
+        {[['abordagem', 'Abordagem'], ['stories', 'Quem viu os stories']].map(([key, label]) => (
+          <button key={key} onClick={() => setView(key)}
+            className={`px-3 py-1.5 rounded-md text-sm font-medium transition ${
+              view === key ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'stories' ? <SocialStories /> : (<>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
         {[
           { label: 'Aguardando aprovação', value: byStatus.novo || 0 },
@@ -541,6 +555,7 @@ export default function SocialSelling() {
           </aside>
         )}
       </div>
+      </>)}
     </div>
   )
 }

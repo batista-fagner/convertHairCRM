@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { SocialSellingService, SocialSellingConfig } from './social-selling.service';
+import { SocialStoriesService, IncomingStory } from './social-stories.service';
 import { ApiKeyGuard } from '../common/guards/api-key.guard';
 import { Public } from '../auth/auth.decorators';
 
@@ -8,7 +9,20 @@ import { Public } from '../auth/auth.decorators';
 @UseGuards(ApiKeyGuard)
 @Controller('social-selling/ext')
 export class SocialSellingExtController {
-  constructor(private readonly social: SocialSellingService) {}
+  constructor(
+    private readonly social: SocialSellingService,
+    private readonly stories: SocialStoriesService,
+  ) {}
+
+  @Get('stories/pending')
+  storiesPending(@Query('force') force?: string) {
+    return this.stories.pending(force === '1');
+  }
+
+  @Post('stories')
+  storiesResult(@Body() body: { stories?: IncomingStory[]; error?: string }) {
+    return this.stories.register(body || {});
+  }
 
   @Get('config')
   config() {
@@ -39,7 +53,20 @@ export class SocialSellingExtController {
 /** Tela "Social selling" do CRM. */
 @Controller('social-selling')
 export class SocialSellingController {
-  constructor(private readonly social: SocialSellingService) {}
+  constructor(
+    private readonly social: SocialSellingService,
+    private readonly stories: SocialStoriesService,
+  ) {}
+
+  @Get('stories')
+  listStories() {
+    return this.stories.list();
+  }
+
+  @Post('stories/capture')
+  captureStories() {
+    return this.stories.requestCapture();
+  }
 
   @Get()
   overview() {

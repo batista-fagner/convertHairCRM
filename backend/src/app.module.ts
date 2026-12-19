@@ -37,6 +37,7 @@ import { InstagramAutomationModule } from './instagram-automation/instagram-auto
 import { SocialSellingModule } from './social-selling/social-selling.module';
 import { SocialLead } from './social-selling/social-lead.entity';
 import { SocialSignal } from './social-selling/social-signal.entity';
+import { SocialStory, SocialStoryViewer } from './social-selling/social-story.entity';
 import { AgendaModule } from './agenda/agenda.module';
 import { BookingModule } from './booking/booking.module';
 import { EfraimModule } from './efraim/efraim.module';
@@ -74,7 +75,7 @@ import { IgAuditModule } from './ig-audit/ig-audit.module';
         // Supabase exige SSL; `DATABASE_SSL=false` permite apontar para um
         // Postgres local descartável ao testar sem tocar em produção.
         ssl: config.get('DATABASE_SSL') === 'false' ? false : { rejectUnauthorized: false },
-        entities: [Lead, KanbanCustomStage, AgendaAvailability, AgendaBlock, Campaign, Form, InstagramAutomation, IgConversation, IgMessage, IgCommentEvent, Setting, FollowupRule, FollowupVideo, SmsContact, SmsMessage, IgPost, Quiz, QuizSubmission, QuizProgress, OfferCheckoutClick, Carousel, Prospect, AudioAsset, VideoEditJob, ColdCallLead, ColdCallStage, IgAudit, User, SocialLead, SocialSignal],
+        entities: [Lead, KanbanCustomStage, AgendaAvailability, AgendaBlock, Campaign, Form, InstagramAutomation, IgConversation, IgMessage, IgCommentEvent, Setting, FollowupRule, FollowupVideo, SmsContact, SmsMessage, IgPost, Quiz, QuizSubmission, QuizProgress, OfferCheckoutClick, Carousel, Prospect, AudioAsset, VideoEditJob, ColdCallLead, ColdCallStage, IgAudit, User, SocialLead, SocialSignal, SocialStory, SocialStoryViewer],
         synchronize: true,
         logging: false,
         timezone: 'Z',
