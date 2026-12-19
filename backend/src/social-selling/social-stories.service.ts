@@ -1,5 +1,4 @@
-import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import axios from 'axios';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, MoreThan, Not, Repository } from 'typeorm';
@@ -46,7 +45,7 @@ export interface IncomingStory {
 
 /** "Quem viu meu story": o CRM pede, a extensão ConvertIQ lê a lista e devolve. Só lista, não manda nada. */
 @Injectable()
-export class SocialStoriesService implements OnModuleInit {
+export class SocialStoriesService {
   private readonly logger = new Logger(SocialStoriesService.name);
 
   constructor(
@@ -60,28 +59,33 @@ export class SocialStoriesService implements OnModuleInit {
     private readonly igToken: IgTokenService,
   ) {}
 
-  onModuleInit() {
-    setTimeout(() => void this.syncFromApi(), 20_000);
-  }
-
-  /** A API oficial não diz quem viu, mas diz quais stories estão no ar e desde quando: é o que agenda a captura. */
-  @Cron('*/15 * * * *')
-  async syncFromApi() {
+  /**
+   * Botão "Postei story". A API oficial não diz quem viu, mas diz quais stories
+   * estão no ar e desde quando: é o que agenda a captura.
+   */
+  async posted() {
     const token = this.igToken.current();
-    if (!token) return;
+    if (!token) throw new BadRequestException('Instagram sem token configurado');
+    let items: { timestamp: string }[] = [];
     try {
       const { data } = await axios.get('https://graph.instagram.com/v21.0/me/stories', {
         params: { fields: 'id,timestamp', access_token: token },
         timeout: 20_000,
       });
-      for (const s of data?.data || []) {
-        const takenAt = new Date(s.timestamp);
-        if (Number.isNaN(takenAt.getTime())) continue;
-        await this.stories.createQueryBuilder().insert().values({ takenAt, viewCount: 0, capturedAt: null }).orIgnore().execute();
-      }
+      items = data?.data || [];
     } catch (err: any) {
-      this.logger.warn(`[Stories] não consegui listar os stories na API: ${err.response?.data?.error?.message || err.message}`);
+      const reason = err.response?.data?.error?.message || err.message;
+      this.logger.warn(`[Stories] não consegui listar os stories na API: ${reason}`);
+      throw new BadRequestException(`O Instagram não respondeu: ${reason}`);
     }
+    let added = 0;
+    for (const s of items) {
+      const takenAt = new Date(s.timestamp);
+      if (Number.isNaN(takenAt.getTime()) || (await this.stories.existsBy({ takenAt }))) continue;
+      await this.stories.createQueryBuilder().insert().values({ takenAt, viewCount: 0, capturedAt: null }).orIgnore().execute();
+      added++;
+    }
+    return { live: items.length, added };
   }
 
   /** Algum story no ar chegou na hora de capturar e ainda não tem a leitura final? */

@@ -73,6 +73,11 @@ export class SocialSellingController {
     return this.stories.list();
   }
 
+  @Post('stories/posted')
+  storyPosted() {
+    return this.stories.posted();
+  }
+
   @Post('stories/capture')
   captureStories() {
     return this.stories.requestCapture();

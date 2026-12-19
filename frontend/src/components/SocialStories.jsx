@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import StoryPeople from './StoryPeople'
-import { Eye, Heart, Loader2, ExternalLink, AlertTriangle, ChevronDown, ChevronUp, Search } from 'lucide-react'
+import { Eye, Send, Heart, Loader2, ExternalLink, AlertTriangle, ChevronDown, ChevronUp, Search } from 'lucide-react'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3002/api'
 
@@ -24,6 +24,8 @@ export default function SocialStories() {
   const [search, setSearch] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [posting, setPosting] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -55,14 +57,37 @@ export default function SocialStories() {
     }
   }
 
+  const posted = async () => {
+    setPosting(true)
+    setError('')
+    setNotice('')
+    try {
+      const r = await api('/stories/posted', { method: 'POST' })
+      await load()
+      setNotice(!r.live
+        ? 'O Instagram não mostra nenhum story no ar. Espere um minuto e clique de novo.'
+        : r.added ? `${r.added} story(ies) registrado(s). A captura fica para 22h depois da postagem.`
+          : 'Esse story já estava registrado.')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setPosting(false)
+    }
+  }
+
   const stories = data?.stories || []
   const term = search.trim().toLowerCase().replace(/^@/, '')
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <button onClick={capture} disabled={sending || waiting}
+        <button onClick={posted} disabled={posting}
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-60">
+          {posting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          Postei story
+        </button>
+        <button onClick={capture} disabled={sending || waiting}
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-60">
           {sending || waiting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
           {waiting ? (request.startedAt ? 'Lendo os stories…' : 'Aguardando a extensão…') : 'Capturar quem viu'}
         </button>
@@ -71,9 +96,11 @@ export default function SocialStories() {
             ? 'Deixe o Chrome aberto e não mexa na aba que a extensão abrir.'
             : request.finishedAt
               ? `Última captura: ${fmt(request.finishedAt)} · ${request.captured || 0} story(ies)`
-              : 'A captura é automática, 22h depois de cada story. O botão é só se quiser ver antes.'}
+              : 'Postou? Clique em “Postei story”. A captura sai 22h depois.'}
         </p>
       </div>
+
+      {notice && <p className="text-sm text-slate-600">{notice}</p>}
 
       {(error || (!waiting && request.error)) && (
         <p className="px-3 py-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2">
